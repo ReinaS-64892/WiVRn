@@ -28,6 +28,15 @@ static_assert(XRT_HAND_JOINT_COUNT == XR_HAND_JOINT_COUNT_EXT);
 namespace wivrn
 {
 
+hand_joints_list::hand_joints_list(from_headset::hand_tracking::hand_id hand, XrDuration prediction_limit_ns) :
+        hand(hand),
+        prediction_limit_ns(prediction_limit_ns)
+{
+	using enum from_headset::hand_tracking::hand_id;
+	if (prediction_limit_ns >= 0 && (hand == left_controller || hand == right_controller))
+		wrist.emplace(hand == left_controller ? device_id::LEFT_HAND : device_id::RIGHT_HAND);
+}
+
 static xrt_hand_joint_value interpolate(const xrt_hand_joint_value & a, const xrt_hand_joint_value & b, float t)
 {
 	return {
@@ -100,11 +109,47 @@ static xrt_hand_joint_set convert_joints(const std::optional<std::array<from_hea
 
 void hand_joints_list::update_tracking(const from_headset::hand_tracking & tracking, const clock_offset & offset)
 {
-	if (tracking.hand == hand)
-		add_sample(
-		        tracking.production_timestamp,
-		        tracking.timestamp,
-		        convert_joints(tracking.joints),
-		        offset);
+	if (tracking.hand != hand)
+		return;
+
+	std::lock_guard lock(mutex);
+	add_sample(tracking.production_timestamp, tracking.timestamp, convert_joints(tracking.joints), offset);
+
+	if (wrist && offset)
+	{
+		from_headset::tracking::pose pose{.device = wrist->device};
+		if (tracking.joints)
+		{
+			const auto & joint = (*tracking.joints)[XRT_HAND_JOINT_WRIST];
+			pose.pose = {.orientation = joint.orientation, .position = joint.position};
+			pose.linear_velocity = joint.linear_velocity;
+			pose.angular_velocity = joint.angular_velocity;
+			pose.flags = joint.flags;
+		}
+		wrist->add_sample(tracking.production_timestamp, tracking.timestamp, pose, offset);
+	}
+}
+
+std::pair<XrTime, xrt_hand_joint_set> hand_joints_list::get_at(XrTime timestamp)
+{
+	std::lock_guard lock(mutex);
+	auto result = history::get_at(timestamp);
+	auto & joints = result.second;
+	if (wrist && joints.is_active)
+	{
+		// Keep the finger poses in wrist space at the requested time.
+		joints.hand_pose = wrist->get_at(timestamp, prediction_limit_ns).second;
+		joints.is_active = joints.hand_pose.relation_flags &
+		                   (XRT_SPACE_RELATION_POSITION_VALID_BIT | XRT_SPACE_RELATION_ORIENTATION_VALID_BIT);
+	}
+	return result;
+}
+
+void hand_joints_list::reset()
+{
+	std::lock_guard lock(mutex);
+	history::reset();
+	if (wrist)
+		wrist->reset();
 }
 } // namespace wivrn

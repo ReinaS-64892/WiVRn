@@ -522,9 +522,9 @@ float wivrn_session::default_fps()
 	return headset_info.available_refresh_rates.back();
 }
 
-void wivrn_session::add_tracking_request(device_id device, int64_t at_ns, int64_t produced_ns, int64_t now)
+void wivrn_session::add_tracking_request(device_id device, int64_t at_ns, int64_t produced_ns, int64_t now, bool request_unpredicted)
 {
-	control.add_request(device, now, at_ns, produced_ns);
+	control.add_request(device, now, at_ns, produced_ns, request_unpredicted);
 }
 
 void wivrn_session::add_tracking_request(device_id device, int64_t at_ns, int64_t produced_ns)

@@ -742,8 +742,9 @@ wivrn_controller::wivrn_controller(xrt_device_name name,
         palm(hand_id == 0 ? device_id::LEFT_PALM : device_id::RIGHT_PALM),
         pinch_ext(hand_id == 0 ? device_id::LEFT_PINCH_POSE : device_id::RIGHT_PINCH_POSE),
         poke_ext(hand_id == 0 ? device_id::LEFT_POKE : device_id::RIGHT_POKE),
+        prediction_limit_ns(configuration().controller_max_extrapolation * 1'000'000),
         joints_unobstructed(hand_id == 0 ? from_headset::hand_tracking::hand_id::left : from_headset::hand_tracking::hand_id::right),
-        joints_conforming(hand_id == 0 ? from_headset::hand_tracking::hand_id::left_controller : from_headset::hand_tracking::hand_id::right_controller),
+        joints_conforming(hand_id == 0 ? from_headset::hand_tracking::hand_id::left_controller : from_headset::hand_tracking::hand_id::right_controller, prediction_limit_ns),
         inputs_array(input_count, xrt_input{}),
         cnx(cnx)
 {
@@ -949,26 +950,26 @@ xrt_result_t wivrn_controller::get_tracked_pose(xrt_input_name name, int64_t at_
 	{
 		case XRT_INPUT_TOUCH_AIM_POSE:
 		case XRT_INPUT_HAND_AIM_POSE:
-			std::tie(production_timestamp, *res, device) = aim.get_pose_at(target_ns);
+			std::tie(production_timestamp, *res, device) = aim.get_pose_at(target_ns, prediction_limit_ns);
 			break;
 		case XRT_INPUT_TOUCH_GRIP_POSE:
 		case XRT_INPUT_HAND_GRIP_POSE:
-			std::tie(production_timestamp, *res, device) = grip.get_pose_at(target_ns);
+			std::tie(production_timestamp, *res, device) = grip.get_pose_at(target_ns, prediction_limit_ns);
 			break;
 		case XRT_INPUT_GENERIC_PALM_POSE:
-			std::tie(production_timestamp, *res, device) = palm.get_pose_at(target_ns);
+			std::tie(production_timestamp, *res, device) = palm.get_pose_at(target_ns, prediction_limit_ns);
 			break;
 		case XRT_INPUT_HAND_PINCH_POSE:
-			std::tie(production_timestamp, *res, device) = pinch_ext.get_pose_at(target_ns);
+			std::tie(production_timestamp, *res, device) = pinch_ext.get_pose_at(target_ns, prediction_limit_ns);
 			break;
 		case XRT_INPUT_HAND_POKE_POSE:
-			std::tie(production_timestamp, *res, device) = poke_ext.get_pose_at(target_ns);
+			std::tie(production_timestamp, *res, device) = poke_ext.get_pose_at(target_ns, prediction_limit_ns);
 			break;
 		default:
 			U_LOG_XDEV_UNSUPPORTED_INPUT(this, u_log_get_global_level(), name);
 			return XRT_ERROR_INPUT_UNSUPPORTED;
 	}
-	cnx->add_tracking_request(device, at_timestamp_ns, production_timestamp, now);
+	cnx->add_tracking_request(device, prediction_limit_ns >= 0 ? std::min(target_ns, now + prediction_limit_ns) : at_timestamp_ns, production_timestamp, now);
 	return XRT_SUCCESS;
 }
 
@@ -980,11 +981,15 @@ xrt_result_t wivrn_controller::get_hand_tracking(xrt_input_name name, int64_t de
 		case XRT_INPUT_HT_CONFORMING_RIGHT:
 		case XRT_INPUT_HT_UNOBSTRUCTED_LEFT:
 		case XRT_INPUT_HT_UNOBSTRUCTED_RIGHT: {
-			auto & joints = (name == XRT_INPUT_HT_CONFORMING_LEFT or name == XRT_INPUT_HT_CONFORMING_RIGHT) ? joints_conforming : joints_unobstructed;
+			const bool conforming = name == XRT_INPUT_HT_CONFORMING_LEFT || name == XRT_INPUT_HT_CONFORMING_RIGHT;
+			const bool left = name == XRT_INPUT_HT_CONFORMING_LEFT || name == XRT_INPUT_HT_UNOBSTRUCTED_LEFT;
+			auto & joints = conforming ? joints_conforming : joints_unobstructed;
 			*out_timestamp_ns = desired_timestamp_ns;
 			XrTime production_timestamp;
 			std::tie(production_timestamp, *out_value) = joints.get_at(desired_timestamp_ns);
-			cnx->add_tracking_request((name == XRT_INPUT_HT_CONFORMING_LEFT or name == XRT_INPUT_HT_UNOBSTRUCTED_LEFT) ? device_id::LEFT_HAND : device_id::RIGHT_HAND, desired_timestamp_ns, production_timestamp);
+			cnx->add_tracking_request(left ? device_id::LEFT_HAND : device_id::RIGHT_HAND,
+			                          desired_timestamp_ns, production_timestamp, os_monotonic_get_ns(),
+			                          conforming && prediction_limit_ns >= 0);
 			return XRT_SUCCESS;
 		}
 
@@ -1095,6 +1100,7 @@ void wivrn_controller::reset_history()
 	palm.reset();
 	pinch_ext.reset();
 	poke_ext.reset();
+	joints_conforming.reset();
 }
 
 } // namespace wivrn

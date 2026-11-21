@@ -243,6 +243,29 @@ cmake -S . -B build-server -GNinja \
 cmake --build build-server
 ```
 
+## `controller-max-extrapolation`
+
+Default: `-1` (keep the existing prediction policy). Integer milliseconds, `0`–`100`,
+with `-1` disabling this additional limit. Invalid values fall back to `-1`.
+
+Limits aim, grip, palm, pinch and poke poses streamed from the headset, as well as
+the wrist pose used as the root of controller-derived hand skeletons. The
+dashboard exposes a checkbox and millisecond slider.
+Reconnect the headset after changing the setting.
+
+The limit is measured from the latest sample's production time, including prediction
+already performed on the headset. `0` evaluates at that production time. When enabled,
+WiVRn also requests unpredicted controller samples and caps predicted sample requests.
+When the runtime exposes controller-derived hand tracking and an application
+requests it, WiVRn also requests an unpredicted wrist sample and evaluates the
+wrist pose with the same limit.
+Finger joints relative to the wrist and unobstructed hand tracking keep their usual
+prediction policy. Existing transport/extrapolation safety bounds still apply.
+Head poses, views and Lighthouse devices are unaffected.
+
+Head pose limits for xrizer gameplay are deferred; see the
+[xrizer integration guide](xrizer-game-pose-limit.md).
+
 ## `lh-max-extrapolation`
 Default value: `50` ms (also used when unset)
 

@@ -20,6 +20,7 @@
 #pragma once
 
 #include "history.h"
+#include "pose_list.h"
 #include "wivrn_packets.h"
 #include "xrt/xrt_defines.h"
 
@@ -30,14 +31,18 @@ struct clock_offset;
 class hand_joints_list : public history<hand_joints_list, xrt_hand_joint_set>
 {
 	const from_headset::hand_tracking::hand_id hand;
+	const XrDuration prediction_limit_ns;
+	std::mutex mutex;
+	std::optional<pose_list> wrist;
 
 public:
-	hand_joints_list(from_headset::hand_tracking::hand_id hand) :
-	        hand{hand} {}
+	hand_joints_list(from_headset::hand_tracking::hand_id hand, XrDuration prediction_limit_ns = -1);
 
 	xrt_hand_joint_set interpolate(const xrt_hand_joint_set & a, const xrt_hand_joint_set & b, float t);
 	xrt_hand_joint_set extrapolate(const xrt_hand_joint_set & a, const xrt_hand_joint_set & b, int64_t ta, int64_t tb, int64_t t);
 
 	void update_tracking(const wivrn::from_headset::hand_tracking & tracking, const clock_offset & offset);
+	std::pair<XrTime, xrt_hand_joint_set> get_at(XrTime timestamp);
+	void reset();
 };
 } // namespace wivrn

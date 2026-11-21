@@ -169,7 +169,7 @@ public:
 		return hmd;
 	}
 
-	void add_tracking_request(device_id, int64_t at_ns, int64_t produced_ns, int64_t now);
+	void add_tracking_request(device_id, int64_t at_ns, int64_t produced_ns, int64_t now, bool request_unpredicted = false);
 	void add_tracking_request(device_id, int64_t at_ns, int64_t produced_ns);
 
 	void operator()(from_headset::crypto_handshake &&) {}
