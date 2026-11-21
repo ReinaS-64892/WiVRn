@@ -42,6 +42,7 @@ class wivrn_controller : public xrt_device
 	pose_list palm;
 	pose_list pinch_ext;
 	pose_list poke_ext;
+	const XrDuration prediction_limit_ns;
 	hand_joints_list joints_unobstructed;
 	hand_joints_list joints_conforming;
 

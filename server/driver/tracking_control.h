@@ -32,6 +32,7 @@ class tracking_control
 	{
 		XrDuration min_prediction = std::numeric_limits<XrDuration>::max();
 		XrDuration max_prediction = std::numeric_limits<XrDuration>::lowest();
+		bool request_unpredicted = false;
 	};
 
 	std::mutex mutex;
@@ -40,13 +41,14 @@ class tracking_control
 	to_headset::tracking_control last_control;
 
 	wivrn_connection & cnx;
+	const XrDuration controller_prediction_limit_ns;
 
 public:
 	std::chrono::steady_clock::time_point next;
 
-	tracking_control(wivrn_connection & cnx) : cnx(cnx), next(std::chrono::steady_clock::now() + step) {}
+	tracking_control(wivrn_connection & cnx);
 	bool advance(std::chrono::steady_clock::time_point now);
-	void add_request(device_id device, int64_t now, int64_t at_ns, int64_t produced_ns);
+	void add_request(device_id device, int64_t now, int64_t at_ns, int64_t produced_ns, bool request_unpredicted = false);
 
 	void resolve(XrDuration frame_time, XrDuration latency);
 };
