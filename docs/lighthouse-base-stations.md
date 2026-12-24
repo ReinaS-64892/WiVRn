@@ -86,8 +86,7 @@ BS 値は低頻度なので保持し、直近64回分の補正区間を保持し
    `device_class=4` がベースステーション、`device_class=3` が GenericTracker です。
    announcement はあっても pose がない場合、ドライバが pose を返しているとは判断できません。
 
-初期探索だけに対応します。遅れて現れたデバイスが拒否された場合は、まず
-`LH_DISCOVER_WAIT_MS` を増やして起動し直してください。ベースステーション用の index は 17–32、
+初期探索と接続後の追加に対応します。ベースステーション用の index は 17–32、
 コンテナ handle は 18–33 です。HMD の index 0 とコントローラの index 1–16 は専用の枠として残します。
 1 Context あたり最大16回の参照デバイスの Activate を試せます。失敗した index は遅延コールバックとの混同を防ぐため再利用しません。
 同じシリアルまたは driver オブジェクトの重複登録は拒否します。
@@ -96,6 +95,12 @@ BS 値は低頻度なので保持し、直近64回分の補正区間を保持し
 ドライバの Activate / Deactivate / Cleanup 呼出し中は `devices_mut` を保持しません。
 正常に Activate した参照デバイスは Context 終了時に Deactivate し、provider の Cleanup 後に解放します。
 コントローラの入力プロファイルや OpenXR のデバイス列挙には追加しません。
+
+## OpenXR のホットプラグ
+
+`0026-oxr-refresh-xdev-hotplug.patch` は、xdev 一覧の作成前に IPC のデバイス情報を更新します。
+アクションを同期しない headless アプリでも、新しい一覧に後から接続したトラッカーが含まれます。
+既存の一覧は変更しません。回帰テストは `lh-xdev-hotplug-test` です。
 
 ## pose の解釈
 
